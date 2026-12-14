@@ -1,0 +1,69 @@
+name: Daily happiness
+
+on:
+  schedule:
+    # Times are UTC. Paris = UTC+1 in winter, UTC+2 in summer.
+    - cron: "43 6 * * *"    # lesson: 07:43 Paris (winter), 08:43 (summer)
+    - cron: "7 14 * * *"    # quote:  15:07 Paris (winter), 16:07 (summer)
+  workflow_dispatch:         # "Run workflow" button
+    inputs:
+      mode:
+        description: "What to send"
+        type: choice
+        options: [lesson, quote]
+        default: lesson
+      dry_run:
+        description: "Dry run: show the choice, send nothing, commit nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write            # to commit state.json
+
+concurrency:
+  group: daily-push          # never two sends at the same time
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Stories and sentences live in a PRIVATE repo, checked out into bank/ with a read-only token.
+      # vars.CONTENT_REPO (optional) overrides the default name "<owner>/recette-bonheur-content".
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.CONTENT_REPO || format('{0}/recette-bonheur-content', github.repository_owner) }}
+          token: ${{ secrets.CONTENT_TOKEN }}
+          path: bank
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save web-push@3
+
+      - name: Send notification
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '7 14 * * *' && 'quote' || 'lesson') }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/send.mjs --mode "$MODE" --dry-run
+          else
+            node scripts/send.mjs --mode "$MODE"
+          fi
+
+      # Runs only if the send step succeeded. In dry run, send.mjs writes nothing, so there is nothing to commit.
+      - name: Commit state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          if git diff --cached --quiet; then echo "Nothing to commit."; exit 0; fi
+          git commit -m "Daily send: update state.json"
+          git pull --rebase
+          git push

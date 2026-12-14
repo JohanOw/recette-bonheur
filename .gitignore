@@ -1,0 +1,4 @@
+node_modules/
+# bank/ is the PRIVATE content repo (stories and sentences). Never commit it to this public repo.
+bank/
+.claude/

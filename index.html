@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recipe for Happiness</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffb74d">
+<style>
+  :root { --bg:#fff8ec; --fg:#2b2118; --accent:#e8892b; --muted:#7a6a5a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1813; --fg:#f3e9dc; --muted:#b5a594; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg);
+         padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); line-height:1.6; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; line-height:1.25; margin: .2em 0 .6em; }
+  h2 { font-size: 1.2rem; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin: 16px 0; }
+  button { font: inherit; font-size: 1rem; border:0; border-radius: 12px; padding: 12px 16px;
+           background: var(--accent); color:#fff; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .muted { color: var(--muted); font-size: .9rem; }
+  textarea { width:100%; height: 140px; font: 12px ui-monospace, monospace; }
+  input { width:100%; font: 16px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--muted); }
+  #setup { margin-top: 32px; border-top: 1px solid var(--muted); padding-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="tokenBox" hidden>
+    <h2>Connect your stories</h2>
+    <p class="muted">Paste your GitHub token (read-only access to your private stories repo). It is saved on this phone only.</p>
+    <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_...">
+    <div class="bar"><button id="tokenSave">Save</button></div>
+    <p class="muted" id="tokenMsg"></p>
+  </section>
+
+  <article id="story"><p class="muted">Loading</p></article>
+
+  <div class="bar" id="controls">
+    <button id="speak">▶ Listen</button>
+    <button id="stop" class="ghost">■ Stop</button>
+    <button id="random" class="ghost">Another one</button>
+  </div>
+
+  <details id="setup">
+    <summary class="muted">Notification settings</summary>
+    <p class="muted" id="setupMsg"></p>
+    <button id="subscribe">Turn on daily notifications</button>
+    <p class="muted">After turning it on, copy the text below into the GitHub secret <b>PUSH_SUBSCRIPTION</b>.</p>
+    <textarea id="subOut" readonly></textarea>
+    <p class="muted">Token expired or changed? <button id="tokenForget" class="ghost">Forget the saved token</button></p>
+  </details>
+</main>
+
+<script src="config.js"></script>
+<script>
+const CFG = window.APP_CONFIG;
+const $ = (id) => document.getElementById(id);
+let currentText = "";
+
+// --- Minimal Markdown (headings, bold, italic, lists, paragraphs) ---
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>"); }
+function renderMd(md) {
+  const out = []; let list = false;
+  for (const block of md.replace(/\r/g, "").split(/\n{2,}/)) {
+    const lines = block.split("\n");
+    if (lines.every(l => /^\s*[-*] /.test(l))) {
+      out.push("<ul>" + lines.map(l => "<li>" + inline(l.replace(/^\s*[-*] /, "")) + "</li>").join("") + "</ul>");
+    } else if (/^#{1,3} /.test(block)) {
+      const lvl = block.match(/^#+/)[0].length;
+      out.push(`<h${lvl}>${inline(block.replace(/^#+ /, ""))}</h${lvl}>`);
+    } else if (block.trim()) {
+      out.push("<p>" + inline(block).replace(/\n/g, "<br>") + "</p>");
+    }
+  }
+  return out.join("");
+}
+function plainText(md) { return md.replace(/^#+ /gm, "").replace(/[*_]/g, "").replace(/^\s*[-*] /gm, ""); }
+
+// --- Loading stories from the PRIVATE repo, with the token saved on this phone ---
+// The token lives only in this phone's storage (localStorage). Each story read is also saved
+// there, so a story opened once still works offline or if GitHub is down.
+const TOKEN_KEY = "gh-token";
+const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
+class NeedToken extends Error {}
+
+async function gh(path, raw) {
+  const token = getToken();
+  if (!token) throw new NeedToken("No token saved");
+  const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.contentRepo}/contents/${path}`, {
+    cache: "no-store",
+    headers: { Authorization: "Bearer " + token, Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" }
+  });
+  if (r.status === 401) throw new NeedToken("Token refused or expired: paste a new one");
+  if (r.status === 403 || r.status === 404) throw new Error(`Not found or no access (${r.status}). Check contentRepo in config.js and the token's repository access.`);
+  if (!r.ok) throw new Error("GitHub error " + r.status);
+  return raw ? r.text() : r.json();
+}
+function cached(key, value) {
+  if (value !== undefined) { try { localStorage.setItem(key, value); } catch (_) {} return value; }
+  return localStorage.getItem(key);
+}
+async function listStories() {
+  try {
+    const names = (await gh("stories")).filter(f => f.name.endsWith(".md")).map(f => f.name.replace(/\.md$/, ""));
+    cached("list", JSON.stringify(names));
+    return names;
+  } catch (e) {
+    const saved = cached("list");
+    if (saved && !(e instanceof NeedToken)) return JSON.parse(saved);
+    throw e;
+  }
+}
+async function loadStory(name) {
+  let md;
+  try { md = cached("story:" + name, await gh("stories/" + encodeURIComponent(name) + ".md", true)); }
+  catch (e) { md = cached("story:" + name); if (!md || e instanceof NeedToken) throw e; }
+  currentText = plainText(md);
+  $("story").innerHTML = renderMd(md);
+  history.replaceState(null, "", "?s=" + encodeURIComponent(name));
+}
+async function loadRandom() {
+  const names = await listStories();
+  if (!names.length) throw new Error("No story in bank/stories");
+  await loadStory(names[Math.floor(Math.random() * names.length)]);
+}
+function showError(e) {
+  if (e instanceof NeedToken) { askToken(e.message); return; }
+  $("story").innerHTML = `<p class="muted">${esc(String(e.message || e))}</p>`;
+}
+function askToken(msg) {
+  $("tokenBox").hidden = false; $("story").hidden = true; $("controls").hidden = true;
+  $("tokenMsg").textContent = getToken() ? msg : "";
+}
+$("tokenSave").onclick = () => {
+  const t = $("tokenIn").value.trim();
+  if (!t) return;
+  localStorage.setItem(TOKEN_KEY, t);
+  $("tokenIn").value = "";
+  $("tokenBox").hidden = true; $("story").hidden = false; $("controls").hidden = false;
+  start();
+};
+$("tokenForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); askToken(""); };
+
+// --- Read aloud (Web Speech API, the phone's English voice; Premium/Enhanced voice preferred) ---
+function enVoice() {
+  const v = speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang));
+  const best = (list) => list.find(x => /premium/i.test(x.name)) || list.find(x => /enhanced/i.test(x.name)) || list[0];
+  return best(v.filter(x => /^en[-_](US|GB)/i.test(x.lang))) || best(v);
+}
+$("speak").onclick = () => {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(currentText);
+  u.lang = "en-US"; u.rate = 0.95;
+  const v = enVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  speechSynthesis.speak(u);
+};
+$("stop").onclick = () => speechSynthesis.cancel();
+$("random").onclick = () => loadRandom().catch(showError);
+
+// --- Notifications ---
+function b64ToUint8(b64) {
+  const pad = "=".repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function setup() {
+  if (!("serviceWorker" in navigator)) { $("setupMsg").textContent = "Service worker not supported."; return; }
+  const reg = await navigator.serviceWorker.register("sw.js");
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (!standalone) { $("setupMsg").textContent = "On iPhone: Share → Add to Home Screen, then open the app from its icon to turn on notifications."; }
+  const existing = await reg.pushManager.getSubscription();
+  if (existing) $("subOut").value = JSON.stringify(existing);
+  $("subscribe").onclick = async () => {
+    try {
+      const perm = await Notification.requestPermission();   // must follow a tap (iOS rule)
+      if (perm !== "granted") { $("setupMsg").textContent = "Permission denied (iOS Settings → Notifications)."; return; }
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CFG.vapidPublicKey) });
+      $("subOut").value = JSON.stringify(sub);
+      $("setupMsg").textContent = "Subscription created. Copy the text into the GitHub secret.";
+    } catch (e) { $("setupMsg").textContent = "Error: " + e.message; }
+  };
+}
+
+function start() {
+  const param = new URLSearchParams(location.search).get("s");
+  (param ? loadStory(param) : loadRandom()).catch(showError);
+}
+start();
+setup().catch(e => $("setupMsg").textContent = "Error: " + e.message);
+</script>
+</body>
+</html>
