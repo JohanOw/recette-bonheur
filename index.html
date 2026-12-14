@@ -7,80 +7,257 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#ffb74d">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#010207">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Literata:ital,wght@0,400;0,600;1,400&family=Inter:wght@500&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#fff8ec; --fg:#2b2118; --accent:#e8892b; --muted:#7a6a5a; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#1d1813; --fg:#f3e9dc; --muted:#b5a594; } }
+  :root { --ink:#ece4d3; --title:#f7eedd; --gold:#f3c77a; --muted:#a9a6c6; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg);
-         padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); line-height:1.6; }
-  main { max-width: 640px; margin: 0 auto; }
-  h1 { font-size: 1.6rem; line-height:1.25; margin: .2em 0 .6em; }
-  h2 { font-size: 1.2rem; }
-  .bar { display:flex; gap:10px; flex-wrap:wrap; margin: 16px 0; }
-  button { font: inherit; font-size: 1rem; border:0; border-radius: 12px; padding: 12px 16px;
-           background: var(--accent); color:#fff; }
-  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
-  .muted { color: var(--muted); font-size: .9rem; }
-  textarea { width:100%; height: 140px; font: 12px ui-monospace, monospace; }
-  input { width:100%; font: 16px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--muted); }
-  #setup { margin-top: 32px; border-top: 1px solid var(--muted); padding-top: 12px; }
+  html { background: #010207; }
+  body { margin: 0; color: var(--ink); font-family: Literata, Georgia, serif; background: #010207; }
+
+  /* Fixed sky behind the page: faint glows, star canvas, reading scrim, the Moon. */
+  #sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  #nebula { position: absolute; inset: 0; background:
+      radial-gradient(circle at 6% 10%, rgba(40,62,160,0.16), rgba(40,62,160,0) 50%),
+      radial-gradient(circle at 96% 92%, rgba(90,46,130,0.13), rgba(90,46,130,0) 50%); }
+  #stars { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #scrim { position: absolute; inset: 0; background: linear-gradient(90deg,
+      rgba(1,2,7,0.2) 0%, rgba(1,2,7,0.78) 14%, rgba(1,2,7,0.78) 86%, rgba(1,2,7,0.2) 100%); }
+  #warp, #galaxy { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  /* One calm deep-navy sky behind everything (no band, no dark reading column). */
+  #sky { background: radial-gradient(ellipse at 50% 42%, #08132b 0%, #040a1a 55%, #02050f 100%); }
+  #nebula, #scrim { display: none; }
+  body.loading #intro .stage { visibility: hidden; }
+
+  /* The finale: galaxy in the middle, today's recipe bottom-left, the buttons top-right. */
+  #finale { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .6s ease;
+            text-shadow: 0 1px 3px rgba(4,5,13,1), 0 0 16px rgba(4,5,13,.9); }
+  #finale.show { opacity: 1; }
+  #finale.show #after, #finale.show #finRecipe { pointer-events: auto; }
+  #finRecipe { position: absolute; left: clamp(22px, 5vw, 72px); right: 22px; bottom: calc(env(safe-area-inset-bottom) + clamp(28px, 7vh, 72px));
+               max-width: 620px; }
+  #finRecipe .k { font: 500 11px Inter, system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  #finRecipe .line { font-family: Fraunces, Georgia, serif; font-size: clamp(22px, 3.2vw, 36px); line-height: 1.22; letter-spacing: -.01em;
+                     --c1: #f7eedd; --c2: #9fc4e4; }
+  #finRecipe .line .w:first-child .c:first-child { font-style: italic; }
+
+  /* Loader: the galaxy forms in the middle while stars rush past; a short line under it. */
+  #loader { position: fixed; inset: 0; z-index: 10; background: transparent; display: flex; flex-direction: column;
+            align-items: center; justify-content: flex-end; padding-bottom: 12vh; gap: 16px; transition: opacity 1s ease, visibility 1s; }
+  #loader.gone { opacity: 0; visibility: hidden; }
+  #loader p { margin: 0; font-family: Fraunces, Georgia, serif; font-style: italic; font-size: 22px; color: var(--title); }
+  #loader i { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(236,228,211,0.18);
+              border-top-color: rgba(236,228,211,0.8); animation: spin 1.2s linear infinite; }
+  #loader small { font: 500 11px Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #8d8aab; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #intro { position: relative; z-index: 1; height: 260vh; overflow-x: clip; }
+  #intro .stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column;
+                  justify-content: flex-start; align-items: center; text-align: center; padding: 15vh 24px 0;
+                  text-shadow: 0 1px 3px rgba(4,5,13,1), 0 0 18px rgba(4,5,13,0.8); will-change: opacity, transform, filter; }
+  #intro h1 { margin: 22px 0 18px; max-width: 900px; font-family: Fraunces, Georgia, serif; font-weight: 400;
+              font-size: clamp(40px, 11vw, 104px); line-height: 1.02; letter-spacing: -.02em; --c1: #f7eedd; --c2: #9fc4e4; }
+  #intro h1 .w { margin: 0 .08em; }
+  #intro .stage > :not(canvas):not(.hint) { position: relative; z-index: 1; }
+  #intro .hint { z-index: 1; }
+  #hands { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  @media (min-width: 900px) { #intro .stage { padding-top: 10vh; } }
+  #intro h1 .w:first-child .c:first-child { font-style: italic; }
+  #intro .hint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 28px); left: 0; right: 0;
+                 font: 500 11px Inter, system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #8d8aab;
+                 animation: breathe 2.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .35; } }
+
+  main { position: relative; z-index: 1; max-width: 440px; margin: 0 auto;
+         padding: calc(env(safe-area-inset-top) + 48px) 28px calc(env(safe-area-inset-bottom) + 28px);
+         text-shadow: 0 1px 3px rgba(4,5,13,1), 0 0 12px rgba(4,5,13,0.9); }
+  .kicker { font-family: Inter, system-ui, sans-serif; font-weight: 500; font-size: 13px; letter-spacing: .12em;
+            text-transform: uppercase; color: #fff; }
+  .meta { font-size: 13px; color: #c9c6e6; margin-top: 6px; }
+  h1 { margin: 18px 0 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 32px; line-height: 1.1; color: var(--title); }
+
+  /* The story: one sentence per line, a big gap after each, a bigger gap between paragraphs. */
+  .story { display: flex; flex-direction: column; gap: 220px; margin-top: 30vh; }
+  .para { display: flex; flex-direction: column; gap: 120px; }
+  .line { margin: 0; font-size: 19px; line-height: 1.6; --c1: #f1ece2; --c2: #a9cbe6; transition: opacity .2s linear; }
+  .line.lead { font-family: Fraunces, Georgia, serif; font-size: 26px; line-height: 1.3; --c1: #f3c77a; --c2: #f8e2b4; }
+  @media (min-width: 700px) {
+    main { max-width: 600px; }
+    .story { gap: 55vh; }
+    .para { gap: 38vh; }
+    .line { font-size: 23px; }
+    .line.lead { font-size: 34px; }
+  }
+
+  button { font: 500 15px Inter, system-ui, sans-serif; cursor: pointer; }
+  .outline { width: 100%; min-height: 48px; border: 1px solid var(--gold); border-radius: 14px;
+             background: rgba(4,5,13,0.55); color: var(--gold); }
+  #frToggle { margin-top: 110px; }
+  #fr { margin-top: 40px; border-top: 1px dashed #4a4c78; padding-top: 24px; font-style: italic; color: #d4cfee; }
+  #fr .frTitle { font-family: Fraunces, serif; font-style: normal; font-weight: 600; font-size: 20px; color: var(--title); }
+  #fr .story { margin-top: 56px; gap: 160px; }
+  #fr .para { gap: 90px; }
+  #fr .line { font-size: 17px; line-height: 1.7; }
+
+  /* Word reveal: each word comes out of a blur, flashes with light, then settles. It plays again
+     each time the sentence comes back on screen. Colour drifts from warm white to pale blue along the sentence. */
+  .w { white-space: nowrap; display: inline-block; opacity: 0;
+       color: color-mix(in oklab, var(--c1) calc(100% - var(--t, 0) * 100%), var(--c2)); }
+  .on .w { animation: wordIn 1.5s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i) * 75ms); }
+  @keyframes wordIn {
+    0%   { opacity: 0; transform: translateY(.45em); filter: blur(12px); }
+    45%  { opacity: 1; transform: none; filter: blur(0); color: #fffaf0;
+           text-shadow: 0 0 14px rgba(255,232,190,.95), 0 0 32px rgba(170,205,255,.5), 0 1px 3px rgba(4,5,13,1); }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .w { opacity: 1; } .on .w { animation: none; } }
+
+  #end { height: 380vh; }
+  #after { position: absolute; top: calc(env(safe-area-inset-top) + 16px); right: clamp(16px, 4vw, 56px);
+           display: flex; gap: 10px; align-items: flex-start; flex-direction: row; margin: 0; }
+  #after .outline, #after summary { width: auto; min-height: 0; padding: 10px 14px; border-radius: 6px; font-size: 13px;
+           border: 1px solid rgba(236,228,211,.28); background: rgba(6,10,24,.7); color: var(--title); list-style: none; }
+  #after summary::-webkit-details-marker { display: none; }
+  #after #setup { padding: 0; background: none; max-width: min(320px, 60vw); }
+  #after #setup[open] { background: rgba(6,10,24,.92); border-radius: 8px; padding-bottom: 10px; max-height: 70vh; overflow: auto; }
+  #after #setup[open] > :not(summary) { margin-left: 12px; margin-right: 12px; }
+  .card { background: rgba(10,11,24,0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+          border: 1px solid rgba(243,199,122,0.45); border-radius: 18px; padding: 16px 18px;
+          display: flex; gap: 12px; align-items: flex-start; text-shadow: none; }
+  .card svg { flex-shrink: 0; margin-top: 2px; }
+  .card .t { font-family: Fraunces, serif; font-weight: 600; font-size: 15px; color: var(--gold); }
+  .card .b { font-size: 15px; line-height: 1.5; color: var(--title); margin-top: 4px; }
+
+  .muted { color: var(--muted); font-size: 14px; }
+  #setup { background: rgba(10,11,24,0.72); border-radius: 14px; padding: 10px 14px; text-shadow: none; }
+  #setup summary { cursor: pointer; }
+  .solid { border: 0; border-radius: 12px; padding: 12px 16px; background: var(--gold); color: #1a1408; }
+  .ghost { border: 1px solid var(--gold); border-radius: 10px; padding: 6px 10px; background: transparent; color: var(--gold); }
+  textarea { width: 100%; height: 120px; font: 12px ui-monospace, monospace; background: #0b0c18; color: var(--ink); border: 1px solid #33354f; border-radius: 8px; }
+  input { width: 100%; font: 16px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid #4a4c78; background: #0b0c18; color: var(--ink); }
+  #tokenBox h2 { font-family: Fraunces, serif; color: var(--title); }
 </style>
 </head>
-<body>
+<body class="loading">
+<div id="sky" aria-hidden="true">
+  <div id="nebula"></div>
+  <canvas id="stars"></canvas>
+  <div id="scrim"></div>
+  <canvas id="warp"></canvas>
+  <canvas id="galaxy"></canvas>
+</div>
+
+<div id="loader" aria-hidden="true"><p>Take a breath.</p><i></i><small>Gathering light</small></div>
+
+<section id="intro">
+  <div class="stage">
+    <canvas id="hands" aria-hidden="true"></canvas>
+    <div class="kicker">Today's story</div>
+    <h1 id="introTitle"></h1>
+    <div class="meta" id="introMeta"></div>
+    <div class="hint" aria-hidden="true">Scroll to begin</div>
+  </div>
+</section>
+
 <main>
   <section id="tokenBox" hidden>
     <h2>Connect your stories</h2>
     <p class="muted">Paste your GitHub token (read-only access to your private stories repo). It is saved on this phone only.</p>
     <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_...">
-    <div class="bar"><button id="tokenSave">Save</button></div>
+    <p><button id="tokenSave" class="solid">Save</button></p>
     <p class="muted" id="tokenMsg"></p>
   </section>
 
   <article id="story"><p class="muted">Loading</p></article>
 
-  <div class="bar" id="controls">
-    <button id="speak">▶ Listen</button>
-    <button id="stop" class="ghost">■ Stop</button>
-    <button id="random" class="ghost">Another one</button>
-  </div>
-
-  <details id="setup">
-    <summary class="muted">Notification settings</summary>
-    <p class="muted" id="setupMsg"></p>
-    <button id="subscribe">Turn on daily notifications</button>
-    <p class="muted">After turning it on, copy the text below into the GitHub secret <b>PUSH_SUBSCRIPTION</b>.</p>
-    <textarea id="subOut" readonly></textarea>
-    <p class="muted">Token expired or changed? <button id="tokenForget" class="ghost">Forget the saved token</button></p>
-  </details>
 </main>
+
+<div id="finale">
+  <div id="finRecipe"></div>
+  <div id="after">
+    <button id="random" class="outline">Another story</button>
+    <details id="setup">
+      <summary class="muted">Notification settings</summary>
+      <p class="muted" id="setupMsg"></p>
+      <button id="subscribe" class="solid">Turn on daily notifications</button>
+      <p class="muted">After turning it on, copy the text below into the GitHub secret <b>PUSH_SUBSCRIPTION</b>.</p>
+      <textarea id="subOut" readonly></textarea>
+      <p class="muted">Token expired or changed? <button id="tokenForget" class="ghost">Forget the saved token</button></p>
+    </details>
+  </div>
+</div>
 
 <script src="config.js"></script>
 <script>
 const CFG = window.APP_CONFIG;
 const $ = (id) => document.getElementById(id);
-let currentText = "";
 
-// --- Minimal Markdown (headings, bold, italic, lists, paragraphs) ---
+// --- Story Markdown -> spaced sentences ---
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
 function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>"); }
-function renderMd(md) {
-  const out = []; let list = false;
-  for (const block of md.replace(/\r/g, "").split(/\n{2,}/)) {
-    const lines = block.split("\n");
-    if (lines.every(l => /^\s*[-*] /.test(l))) {
-      out.push("<ul>" + lines.map(l => "<li>" + inline(l.replace(/^\s*[-*] /, "")) + "</li>").join("") + "</ul>");
-    } else if (/^#{1,3} /.test(block)) {
-      const lvl = block.match(/^#+/)[0].length;
-      out.push(`<h${lvl}>${inline(block.replace(/^#+ /, ""))}</h${lvl}>`);
-    } else if (block.trim()) {
-      out.push("<p>" + inline(block).replace(/\n/g, "<br>") + "</p>");
-    }
+const sentences = (p) => p.replace(/\s+/g, " ").trim().split(/(?<=[.!?…])\s+(?=[A-ZÀ-Ý"“«])/);
+
+// One language part: title, paragraphs, recipe line (the bold "...:" block).
+function parsePart(md) {
+  const blocks = md.replace(/\r/g, "").split(/\n{2,}/).map(b => b.trim()).filter(Boolean);
+  let title = "", recipe = null; const paras = [];
+  for (const b of blocks) {
+    if (/^#{1,3} /.test(b)) { if (!title) title = b.replace(/^#+ /, ""); continue; }
+    const r = b.match(/^\*\*(.+?)\s*:?\s*\*\*\s*:?\s*(.+)$/s);
+    if (r) { recipe = { label: r[1].replace(/\s*:$/, ""), text: r[2] }; continue; }
+    paras.push(b);
   }
-  return out.join("");
+  return { title, recipe, paras };
 }
-function plainText(md) { return md.replace(/^#+ /gm, "").replace(/[*_]/g, "").replace(/^\s*[-*] /gm, ""); }
+// Each word is <span.w><span.wi>letters</span></span>, so the reveal styles can animate words or letters.
+function wordsHtml(s) {
+  let b = false, it = false;
+  const list = s.split(" ").filter(Boolean), n = Math.max(1, list.length - 1);
+  return list.map((w, i) => {
+    if (w.startsWith("**")) { b = true; w = w.slice(2); } else if (w.startsWith("*")) { it = true; w = w.slice(1); }
+    const endB = w.includes("**"); w = w.replace(/\*\*/g, "");
+    const endI = w.includes("*"); w = w.replace(/\*/g, "");
+    const style = (b ? "font-weight:600;" : "") + (it ? "font-style:italic;" : "");
+    if (endB) b = false; if (endI) it = false;
+    const chars = [...w].map(ch => `<span class="c">${esc(ch)}</span>`).join("");
+    return `<span class="w" style="--i:${i};--t:${(i / n).toFixed(2)}"><span class="wi"${style ? ` style="${style}"` : ""}>${chars}</span></span>`;
+  }).join(" ");
+}
+function storyHtml(paras, leadFirst) {
+  return '<div class="story">' + paras.map((p, i) =>
+    '<div class="para">' + sentences(p).map((s, j) =>
+      `<p class="line${leadFirst && i === 0 && j === 0 ? " lead" : ""}">${wordsHtml(s)}</p>`).join("") + "</div>"
+  ).join("") + "</div>";
+}
+const leaf = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f3c77a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 3 3 6 0 9-3-3-3-6 0-9z"/><path d="M12 12v9"/><path d="M12 16c-3 0-5-1.5-6-4 3 0 5 1 6 4z"/></svg>';
+
+let lastMd = "";
+function renderStory(md, keepScroll) {
+  lastMd = md;
+  const [enMd, frMd] = md.split(/\n##\s+En français\s*\n/);
+  const en = parsePart(enMd), fr = frMd ? parsePart(frMd) : null;
+  const words = en.paras.join(" ").split(/\s+/).length;
+  // The title lives in the intro; the story itself starts after the warp.
+  $("introTitle").innerHTML = wordsHtml(en.title);
+  $("introMeta").textContent = Math.max(1, Math.round(words / 200)) + " min read";
+  $("intro").hidden = false;
+  let html = storyHtml(en.paras, true);
+  if (fr) {
+    html += '<button id="frToggle" class="outline">Lire en français</button>'
+          + `<div id="fr" hidden><div class="frTitle">${inline(fr.title)}</div>${storyHtml(fr.paras, false)}`
+          + (fr.recipe ? `<div class="para" style="margin-top:72px"><p class="line">${wordsHtml("**" + fr.recipe.label + " :** " + fr.recipe.text)}</p></div>` : "")
+          + "</div>";
+  }
+  html += '<div id="end" aria-hidden="true"></div>';
+  $("finRecipe").innerHTML = en.recipe ? `<div class="k">${inline(en.recipe.label)}</div><p class="line">${wordsHtml(en.recipe.text)}</p>` : "";
+  $("story").innerHTML = html;
+  const t = $("frToggle");
+  if (t) t.onclick = () => { const f = $("fr"); f.hidden = !f.hidden; t.textContent = f.hidden ? "Lire en français" : "Masquer le français"; Sky.update(); };
+  if (!keepScroll) window.scrollTo(0, 0);
+  Loader.hide(); Sky.update();
+}
 
 // --- Loading stories from the PRIVATE repo, with the token saved on this phone ---
 // The token lives only in this phone's storage (localStorage). Each story read is also saved
@@ -88,8 +265,17 @@ function plainText(md) { return md.replace(/^#+ /gm, "").replace(/[*_]/g, "").re
 const TOKEN_KEY = "gh-token";
 const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
 class NeedToken extends Error {}
+// Local preview only (localhost on the PC): read the git-ignored bank/ folder, no token needed.
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
 async function gh(path, raw) {
+  if (LOCAL) {
+    const r = await fetch("bank/" + path + (raw ? "" : "/"), { cache: "no-store" });
+    if (!r.ok) throw new Error("Local bank/ not found (" + r.status + ")");
+    if (raw) return r.text();
+    const names = [...(await r.text()).matchAll(/href="([^"?/]+\.md)"/g)].map(m => decodeURIComponent(m[1]));
+    return names.map(name => ({ name }));
+  }
   const token = getToken();
   if (!token) throw new NeedToken("No token saved");
   const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.contentRepo}/contents/${path}`, {
@@ -120,8 +306,7 @@ async function loadStory(name) {
   let md;
   try { md = cached("story:" + name, await gh("stories/" + encodeURIComponent(name) + ".md", true)); }
   catch (e) { md = cached("story:" + name); if (!md || e instanceof NeedToken) throw e; }
-  currentText = plainText(md);
-  $("story").innerHTML = renderMd(md);
+  renderStory(md);
   history.replaceState(null, "", "?s=" + encodeURIComponent(name));
 }
 async function loadRandom() {
@@ -132,9 +317,12 @@ async function loadRandom() {
 function showError(e) {
   if (e instanceof NeedToken) { askToken(e.message); return; }
   $("story").innerHTML = `<p class="muted">${esc(String(e.message || e))}</p>`;
+  $("intro").hidden = true;
+  Loader.hide(); Sky.update();
 }
 function askToken(msg) {
-  $("tokenBox").hidden = false; $("story").hidden = true; $("controls").hidden = true;
+  $("tokenBox").hidden = false; $("story").hidden = true; $("random").hidden = true; $("intro").hidden = true;
+  Loader.hide();
   $("tokenMsg").textContent = getToken() ? msg : "";
 }
 $("tokenSave").onclick = () => {
@@ -142,26 +330,313 @@ $("tokenSave").onclick = () => {
   if (!t) return;
   localStorage.setItem(TOKEN_KEY, t);
   $("tokenIn").value = "";
-  $("tokenBox").hidden = true; $("story").hidden = false; $("controls").hidden = false;
+  $("tokenBox").hidden = true; $("story").hidden = false; $("random").hidden = false;
   start();
 };
 $("tokenForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); askToken(""); };
-
-// --- Read aloud (Web Speech API, the phone's English voice; Premium/Enhanced voice preferred) ---
-function enVoice() {
-  const v = speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang));
-  const best = (list) => list.find(x => /premium/i.test(x.name)) || list.find(x => /enhanced/i.test(x.name)) || list[0];
-  return best(v.filter(x => /^en[-_](US|GB)/i.test(x.lang))) || best(v);
-}
-$("speak").onclick = () => {
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(currentText);
-  u.lang = "en-US"; u.rate = 0.95;
-  const v = enVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-  speechSynthesis.speak(u);
-};
-$("stop").onclick = () => speechSynthesis.cancel();
 $("random").onclick = () => loadRandom().catch(showError);
+
+// --- Loader: a short breath before the title appears (at least 1.4 s, and fonts ready) ---
+const Loader = (() => {
+  const t0 = performance.now(); let done = false;
+  const hide = () => {
+    if (done) return; done = true;
+    const wait = Math.max(0, 1400 - (performance.now() - t0));
+    Promise.all([document.fonts ? document.fonts.ready : 0, new Promise(r => setTimeout(r, wait))]).then(() => {
+      $("loader").classList.add("gone");
+      Sky.loaded();
+      setTimeout(() => { document.body.classList.remove("loading"); $("introTitle").classList.add("on"); }, 700);
+    });
+  };
+  return { hide };
+})();
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
+// --- Galaxy sky: three photo-like star plates in parallax, then the Moon rises at the end ---
+const Sky = (() => {
+  const cv = $("stars"), neb = $("nebula"), scrim = $("scrim"), wcv = $("warp"), gcv = $("galaxy");
+  const wctx = wcv.getContext("2d"), gctx = gcv.getContext("2d");
+  const ctx = cv.getContext("2d");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const ease = (t) => t * t * (3 - 2 * t);
+  let W = 0, H = 0, layers = [], raf = 0, dprS = 1, streaks = [], stars3 = [], fig = null;
+
+  function build() {
+    W = innerWidth; H = innerHeight;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dprS = dpr;
+    for (const c of [wcv, gcv]) { c.width = W * dpr; c.height = H * dpr; }
+    wctx.setTransform(dpr, 0, 0, dpr, 0, 0); gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let seed = 11;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) / 2;
+    // Real star colours by temperature: blue-white, white, yellow, orange (mostly white).
+    const temps = ["160,182,255", "188,204,255", "220,228,255", "255,252,248", "255,240,222", "255,214,170", "255,190,130"];
+    const weights = [0.04, 0.10, 0.20, 0.30, 0.20, 0.11, 0.05];
+    const pick = () => { let r = rnd(), acc = 0; for (let i = 0; i < weights.length; i++) { acc += weights[i]; if (r < acc) return temps[i]; } return temps[3]; };
+    const star = (g, x, y, r, a, c) => {
+      if (r > 0.75) {
+        const h = g.createRadialGradient(x, y, 0, x, y, r * 4);
+        h.addColorStop(0, `rgba(${c},${a * 0.28})`); h.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = h; g.beginPath(); g.arc(x, y, r * 4, 0, 6.283); g.fill();
+      }
+      g.fillStyle = `rgba(${c},${a})`; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+    };
+    const brightStar = (g, x, y, c) => {
+      const halo = 9 + rnd() * 9, spike = 12 + rnd() * 16;
+      const h = g.createRadialGradient(x, y, 0, x, y, halo);
+      h.addColorStop(0, `rgba(${c},0.55)`); h.addColorStop(0.25, `rgba(${c},0.12)`); h.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = h; g.beginPath(); g.arc(x, y, halo, 0, 6.283); g.fill();
+      g.lineWidth = 0.6;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const l = g.createLinearGradient(x - dx * spike, y - dy * spike, x + dx * spike, y + dy * spike);
+        l.addColorStop(0, `rgba(${c},0)`); l.addColorStop(0.5, `rgba(${c},0.5)`); l.addColorStop(1, `rgba(${c},0)`);
+        g.strokeStyle = l; g.beginPath(); g.moveTo(x - dx * spike, y - dy * spike); g.lineTo(x + dx * spike, y + dy * spike); g.stroke();
+      }
+      g.fillStyle = "rgba(255,255,255,0.95)"; g.beginPath(); g.arc(x, y, 1.3, 0, 6.283); g.fill();
+    };
+    // Faint Milky Way: soft dust clouds, dark lanes and a dense band of tiny stars.
+    const band = (g, h) => {
+      const at = (t, off) => { const x = -60 + t * (W + 120), y = h * 0.08 + t * h * 0.8; return [x + off * 0.9, y - off * 0.45]; };
+      for (let i = 0; i < 220; i++) {
+        const [x, y] = at(rnd(), gauss() * 70); const r = 30 + rnd() * 80;
+        const c = rnd() < 0.45 ? "205,180,150" : "150,160,205";
+        const q = g.createRadialGradient(x, y, 0, x, y, r);
+        q.addColorStop(0, `rgba(${c},${0.018 + rnd() * 0.02})`); q.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+      }
+      for (let i = 0; i < 60; i++) {
+        const [x, y] = at(rnd(), gauss() * 25); const r = 12 + rnd() * 34;
+        const q = g.createRadialGradient(x, y, 0, x, y, r);
+        q.addColorStop(0, "rgba(1,2,7,0.35)"); q.addColorStop(1, "rgba(1,2,7,0)");
+        g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+      }
+      for (let i = 0; i < 2600; i++) {
+        const [x, y] = at(rnd(), gauss() * 55);
+        g.fillStyle = `rgba(${pick()},${0.12 + rnd() * 0.45})`;
+        g.fillRect(x, y, 0.5 + rnd() * 0.5, 0.5 + rnd() * 0.5);
+      }
+    };
+    const area = (W * H) / (390 * 844);   // keep the same star density on any screen
+    const specs = [
+      { travel: 140, n: 1500, min: 0.25, max: 0.6, b: 0.55, band: false, bright: 0, fade: 0.55 },
+      { travel: 420, n: 420, min: 0.3, max: 0.95, b: 0.8, bright: 2, fade: 0.85 },
+      { travel: 980, n: 90, min: 0.45, max: 1.25, b: 1, bright: 4, fade: 0.95 }
+    ];
+    layers = specs.map((L) => {
+      const h = H + L.travel, c = document.createElement("canvas");
+      c.width = W * dpr; c.height = h * dpr;
+      const g = c.getContext("2d"); g.scale(dpr, dpr);
+      if (L.band) band(g, h);
+      for (let i = 0, n = Math.round(L.n * area); i < n; i++) {
+        const t = Math.pow(rnd(), 3);
+        star(g, rnd() * W, rnd() * h, L.min + (L.max - L.min) * t, (0.2 + 0.8 * Math.pow(rnd(), 1.6)) * L.b, pick());
+      }
+      for (let i = 0; i < L.bright; i++) brightStar(g, 20 + rnd() * (W - 40), rnd() * h, pick());
+      return { c, h, travel: L.travel, fade: L.fade };
+    });
+    // Warp: a tube of streaks (3D, seen from inside). Their place along the tube follows the scroll.
+    const NS = Math.round(Math.min(15000, 8500 * Math.sqrt(area)));
+    streaks = Array.from({ length: NS }, (_, i) => {
+      const ang = rnd() * 6.283;
+      return { cs: Math.cos(ang), sn: Math.sin(ang), r: 3 + Math.pow(rnd(), 0.65) * 27, ph: (i + 0.5) / NS, w: rnd() };
+    });
+    // The falling figure: drawn once on its own canvas, with a motion blur trail, then placed each frame.
+    // The falling figure: Johan's own picture, its white background taken out (faller.png).
+    if (!fig) { fig = new Image(); fig.src = "faller.png"; fig.onload = () => update(); }
+    // Galaxy: port of the reference site's spiral generator (2 arms, tightness .43, radius 5.6):
+    // a small bright bulge, 2 log-spiral arms with a dark dust lane and star knots, and a sparse
+    // halo that runs past the disc, so the outline is ragged, not an oval.
+    const n = Math.round(Math.min(52000, 30000 * Math.sqrt(area)));
+    // core #fff0ce, arms #cbd8ff, knots #f3b7d5 (the reference's colours), plus a mid tone
+    const cols = ["206,209,216", "226,227,230", "240,236,228", "216,210,216"], NB = 8;
+    stars3 = Array.from({ length: cols.length * NB }, (_, i) => ({ c: cols[Math.floor(i / NB)], al: (i % NB + 0.5) / NB, xs: [] }));
+    const G = () => Math.sqrt(-2 * Math.log(Math.max(1e-5, rnd()))) * Math.cos(rnd() * 6.283);
+    const RG = 5.6, ARMS = 2, TIGHT = 0.43, NORM = 7.4, HS = 1.9;
+    // a few off-centre clumps make the cloud lopsided, like a scan
+    const clumps = Array.from({ length: 9 }, () => { const m = 0.8 + rnd() * 2.6, t = rnd() * 6.283; return { x: Math.cos(t) * m, y: Math.sin(t) * m, s: 0.25 + rnd() * 0.4 }; });
+    for (let i = 0; i < n; i++) {
+      const s0 = rnd();
+      let x, y, M, z, b, ci;
+      if (s0 < 0.14) {                                     // bulge: a dense, slightly elongated Gaussian blob
+        x = G() * 0.5; y = G() * 0.34; M = Math.hypot(x, y);
+        z = 0.35 + 0.45 * Math.exp(-M * 1.6); b = 0.6 + rnd() * 0.45; ci = M < 0.45 ? 2 : 1;
+      } else if (s0 < 0.9) {                              // disc: smooth exponential falloff, faint spiral hint
+        M = -HS * Math.log(1 - rnd() * (1 - Math.exp(-RG / HS)));
+        let C = rnd() * 6.283;
+        if (rnd() < 0.3) C = Math.log(Math.max(M, 0.3) / 0.48) / TIGHT + Math.floor(rnd() * ARMS) * 6.283 / ARMS + G() * 0.8;
+        x = Math.cos(C) * M; y = Math.sin(C) * M;
+        if (rnd() < 0.12) { const c = clumps[Math.floor(rnd() * clumps.length)]; x = c.x + G() * c.s; y = c.y + G() * c.s; M = Math.hypot(x, y); }
+        z = (0.3 + rnd() * 0.4) * (0.6 + 0.4 * Math.exp(-M * 0.3));
+        b = 0.6 + rnd() * 0.55;
+        ci = rnd() < Math.exp(-M * 0.8) * 0.5 ? 2 : (rnd() < 0.05 ? 3 : 0);
+      } else {                                            // halo: faint, sparse, wider than the disc
+        const t = rnd() * 6.283; M = 1.5 + Math.sqrt(rnd()) * 4.5;
+        x = Math.cos(t) * M; y = Math.sin(t) * M;
+        z = 0.4 * (1 - M / 7); b = 0.5 + rnd() * 0.4; ci = 0;
+      }
+      const k = Math.max(0, Math.min(NB - 1, Math.round(Math.sqrt(Math.min(1, z)) * NB - 0.5)));
+      stars3[ci * NB + k].xs.push(Math.hypot(x, y) / NORM, Math.atan2(y, x), b);
+    }
+  }
+
+  function draw() {
+    raf = 0;
+    const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+    const p = max > 0 ? clamp(y / max) : 0;
+    // Finale: once the last button has passed, fall through the stars, then the galaxy, then the recipe.
+    const end = $("end");
+    const endTop = end ? end.getBoundingClientRect().top + y : max;
+    // The finale starts only once the last button has fully left the screen.
+    const start = Math.max(0, endTop - H * 0.02);
+    const fin = end && max > start ? clamp((y - start) / (max - start)) : 0;
+    // Finale tunnel: opens, the figure falls away into it, the tunnel lets go, the galaxy grows from its centre.
+    const fEntry = ease(clamp(fin / 0.12)), fExit = ease(clamp((fin - 0.5) / 0.26));
+    const land = ease(clamp((fin - 0.36) / 0.44));
+    figOut = ease(clamp((fin - 0.36) / 0.24));
+    // Sentences: each line is brightest at mid-screen and dims toward the edges.
+    // Its words come in (blur, flash of light) when it enters, and again each time it comes back.
+    for (const el of document.querySelectorAll("#story .line")) {
+      const r = el.getBoundingClientRect();
+      if (r.height === 0) continue;
+      if (r.top > H + 40 || r.bottom < -40) { el.classList.remove("on"); continue; }
+      const d = Math.abs((r.top + r.bottom) / 2 - H / 2) / (H / 2);
+      el.style.opacity = (0.16 + 0.84 * ease(clamp(1 - (d - 0.16) / 0.74))).toFixed(3);
+      if (reduce || r.top < H * 0.8) el.classList.add("on");
+    }
+    // Intro: the title fades into a blur, then a warp through the stars, then the story.
+    const intro = $("intro");
+    const ih = intro.hidden ? 0 : intro.offsetHeight - H;
+    q = ih > 0 ? clamp(y / ih) : 1;
+    const stage = intro.firstElementChild, tq = ease(clamp(q / 0.32));
+    stage.style.opacity = (1 - tq).toFixed(3);
+    stage.style.filter = tq > 0.01 ? `blur(${(tq * 14).toFixed(1)}px)` : "";
+    stage.style.transform = `scale(${(1 + tq * 0.12).toFixed(3)})`;
+    const iEntry = ih > 0 ? ease(clamp((q - 0.12) / 0.25)) : 0, iExit = ih > 0 ? ease(clamp((q - 0.72) / 0.26)) : 1;
+    const introWarp = iEntry * (1 - iExit), finWarp = fEntry * (1 - fExit);
+    if (loading) { wEntry = 1; wExit = 0; warpA = 0.55; figA = 0; }
+    else if (fin > 0) { wEntry = fEntry; wExit = fExit; warpA = finWarp; tgtT = fin * 16;
+      figA = ease(clamp((fEntry - 0.4) / 0.6)) * (1 - figOut); figI = ease(clamp(fin / 0.5)); }
+    else { wEntry = iEntry; wExit = iExit; warpA = introWarp; tgtT = q * 16; figA = 0; }
+    wcv.style.opacity = warpA > 0.001 || figA > 0.001 ? "1" : "0";
+    ctx.clearRect(0, 0, W, H);
+    for (const L of layers) {
+      ctx.globalAlpha = (1 - land * (1 - L.fade) * 0.5) * (1 - warpA * 0.75);
+      ctx.drawImage(L.c, 0, reduce ? 0 : -p * L.travel, W, L.h);
+    }
+    ctx.globalAlpha = 1;
+    // The galaxy: centred while loading, then again at the very end.
+    // The galaxy grows out of the tunnel's centre as you scroll (28% to full size).
+    galA = loading ? 1 : land;
+    gcx = W / 2; gcy = loading ? H * 0.42 : H * (0.46 + ((W < 700 ? 0.4 : 0.44) - 0.46) * ease(clamp((fin - 0.6) / 0.3)));
+    gR = Math.min(W * 0.5, H * 0.46) * (loading ? 0.85 : 0.2 + 0.8 * land);
+    gcv.style.opacity = galA.toFixed(3);
+    $("finale").classList.toggle("show", land > 0.85 && !loading);
+    const fr = $("finRecipe").querySelector(".line");
+    if (fr) fr.classList.toggle("on", land > 0.85 && !loading);
+    if (warpA > 0.001 || figA > 0.001 || galA > 0.001) loop();
+  }
+  // Animated layers (warp and galaxy) run on their own frame loop only while they are visible.
+  let q = 0, warpA = 0, wEntry = 0, wExit = 0, figA = 0, figOut = 0, figI = 0, tgtT = 0, sT = 0, idle = 0;
+  let galA = 0, anim = 0, last = 0, spin = 0, loading = true, gcx = 0, gcy = 0, gR = 1;
+  function loop() { if (!anim) { last = performance.now(); anim = requestAnimationFrame(frame); } }
+  function frame(now) {
+    anim = 0;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // The tunnel moves with the scroll (eased), plus a very slow drift when you stop.
+    if (!reduce) idle += dt * (loading ? 3 : 0.3);
+    sT += (tgtT - sT) * Math.min(1, dt * 7);
+    if (warpA > 0.001 || figA > 0.001) drawWarp(); else wctx.clearRect(0, 0, W, H);
+    if (galA > 0.001) drawGalaxy(dt); else gctx.clearRect(0, 0, W, H);
+    if (warpA > 0.001 || figA > 0.001 || galA > 0.001) if (!reduce || Math.abs(tgtT - sT) > 0.01) loop();
+  }
+  // Perspective like a 48° camera 16 units in front of the tube's mouth.
+  function drawWarp() {
+    const cx = W / 2, cy = H * 0.46, F = H * 1.123, T = idle + sT;
+    wctx.clearRect(0, 0, W, H);
+    if (warpA > 0.001) {
+      // Soft blue light at the far end of the tunnel.
+      const glow = wctx.createRadialGradient(cx, cy, 0, cx, cy, H * 0.36);
+      glow.addColorStop(0, `rgba(36,70,110,${0.6 * warpA})`); glow.addColorStop(0.3, `rgba(26,52,88,${0.38 * warpA})`); glow.addColorStop(1, "rgba(20,40,70,0)");
+      wctx.fillStyle = glow; wctx.fillRect(0, 0, W, H);
+      const radK = 0.22 + 0.78 * wEntry, lenK = (0.06 + 0.94 * wEntry) * (1 - 0.88 * wExit), lim = Math.hypot(W, H);
+      const paths = Array.from({ length: 18 }, () => new Path2D());
+      for (const s of streaks) {
+        let ph = s.ph + T * 0.0833; ph -= Math.floor(ph);
+        const z = -110 + ph * 124, d = 16 - z;
+        if (d < 0.6) continue;
+        const d2 = d + lenK * (0.7 + 3.6 * s.w), rr = radK * s.r;
+        const p1 = rr * F / d, p2 = rr * F / d2;
+        if (p2 > lim) continue;
+        const pw = (0.009 + 0.026 * s.w) * F / d;
+        const fade = ease(clamp(ph / 0.08)) * (1 - ease(clamp((ph - 0.91) / 0.09)));
+        const al = Math.min(1, pw) * fade * (0.25 + 0.75 * s.w);
+        if (al < 0.03) continue;
+        const wi = pw < 1.4 ? 0 : pw < 2.6 ? 1 : 2, ai = Math.min(5, Math.floor(al * 6));
+        const path = paths[wi * 6 + ai];
+        path.moveTo(cx + s.cs * p2, cy + s.sn * p2); path.lineTo(cx + s.cs * p1, cy + s.sn * p1);
+      }
+      wctx.globalCompositeOperation = "lighter"; wctx.lineCap = "round";
+      for (let i = 0; i < 18; i++) {
+        wctx.lineWidth = [0.7, 1.2, 1.9][Math.floor(i / 6)];
+        wctx.strokeStyle = `rgba(205,226,250,${(((i % 6) + 0.5) / 6 * 0.85 * warpA).toFixed(3)})`;
+        wctx.stroke(paths[i]);
+      }
+      wctx.globalCompositeOperation = "source-over";
+    }
+    if (figA > 0.001 && fig && fig.complete && fig.naturalWidth) {
+      // The figure falls away from us into the tunnel: smaller and turning as you scroll.
+      const I = figI, depth = 16 / (16 + 22 * I + 120 * figOut), size = Math.min(W * 0.95, H * 0.62) * depth;
+      const fh = size * fig.naturalHeight / fig.naturalWidth;
+      wctx.save();
+      wctx.globalAlpha = figA;
+      wctx.translate(cx + W * 0.05 * (1 - I), cy - H * 0.04 * (1 - I));
+      wctx.rotate(-0.1 - 0.7 * I);
+      wctx.drawImage(fig, -size / 2, -fh / 2, size, fh);
+      wctx.restore();
+    }
+  }
+  function drawGalaxy(dt) {
+    if (!reduce) spin += dt;
+    const cx = gcx, cy = gcy, R = gR * 1.3, tilt = 0.52, rot = 0.2, cr = Math.cos(rot), sr = Math.sin(rot);
+    gctx.clearRect(0, 0, W, H);
+    gctx.globalCompositeOperation = "lighter";
+    const ps = Math.max(0.6, Math.min(1.1, R / 260));
+    for (const B of stars3) {
+      if (!B.xs.length) continue;
+      gctx.fillStyle = `rgba(${B.c},${(B.al * 0.8).toFixed(3)})`;
+      const xs = B.xs;
+      for (let i = 0; i < xs.length; i += 3) {
+        const r = xs[i], k = 7.4 * r, a = xs[i + 1] + spin * (0.03 + 0.05 / (1 + k * k)), sz = xs[i + 2] * ps;
+        const u = Math.cos(a) * r * R, v = Math.sin(a) * r * R * tilt;
+        gctx.fillRect(cx + u * cr - v * sr, cy + u * sr + v * cr, sz, sz);
+      }
+    }
+    // Glow of the core (the bloom of a photo).
+    const cR = R * 0.15, core = gctx.createRadialGradient(cx, cy, 0, cx, cy, cR);
+    core.addColorStop(0, "rgba(250,246,238,0.45)"); core.addColorStop(0.25, "rgba(238,236,230,0.2)");
+    core.addColorStop(0.6, "rgba(220,222,228,0.07)"); core.addColorStop(1, "rgba(210,212,220,0)");
+    gctx.fillStyle = core; gctx.beginPath(); gctx.ellipse(cx, cy, cR, cR * 0.7, rot, 0, 6.283); gctx.fill();
+    gctx.globalCompositeOperation = "source-over";
+  }
+  const update = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  let lastW = 0, rt = 0;
+  addEventListener("scroll", update, { passive: true });
+  // iOS changes the height while scrolling (toolbar); rebuild the plates only when the width changes.
+  addEventListener("resize", () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => { if (innerWidth !== lastW) { lastW = innerWidth; build(); resetRows(); } else { H = innerHeight; } update(); }, 150);
+  });
+  // Word rows change when the width or the font changes: measure them again.
+  const resetRows = () => document.querySelectorAll(".line").forEach(el => { el._rows = null; });
+  lastW = innerWidth; build(); update();
+  if (document.fonts) document.fonts.ready.then(() => { resetRows(); update(); });
+  const loaded = () => { loading = false; update(); };
+  return { update, loaded };
+})();
 
 // --- Notifications ---
 function b64ToUint8(b64) {
@@ -194,5 +669,6 @@ function start() {
 start();
 setup().catch(e => $("setupMsg").textContent = "Error: " + e.message);
 </script>
+<script src="hands.js"></script>
 </body>
 </html>
