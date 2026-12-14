@@ -16,7 +16,7 @@ Hosting: GitHub Pages (free). Sending: GitHub Actions (cron) + Web Push. Voice: 
 
 - `bank/` is git-ignored here. It is its own git repo, pushed to the private repo.
 - **The app** reads the stories from the private repo through the GitHub API, with a read-only token that you paste once on the iPhone. The token is saved on the phone only. Each story opened is also saved on the phone, so it still works offline.
-- **The workflow** checks out the private repo into `bank/` with a second read-only token (secret `CONTENT_TOKEN`).
+- **The workflow** checks out the private repo into `bank/` with the same read-only token (secret `CONTENT_TOKEN`).
 - **What stays public:** story file names (e.g. `02-the-wrecked-car`) in `state.json`. Sentences are tracked by a fingerprint (`q` + 10 hex characters), never by their text. The Action logs show only the story name or fingerprint and the generic notification title.
 
 ## Content
@@ -52,11 +52,11 @@ To publish new content: edit in `bank/`, run the tests, then commit and push **f
 1. **Repositories.**
    1. Create a **private** repo `recette-bonheur-content`, empty. Push the content of `bank/` to it, from inside `bank/` (`git init`, add, commit, add the remote, push). Its root must hold `stories/` and `sentences/`.
    2. Create a **public** repo `recette-bonheur` and push this folder. Before the first push, run `git status` and check that **no file under `bank/` is listed** (`bank/` is in `.gitignore`).
-2. **Two read-only tokens.** GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token, twice:
+2. **One read-only token.** GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token:
    - Repository access: **Only select repositories** → `recette-bonheur-content`
    - Permissions: **Contents: Read-only** (Metadata: read-only is added automatically). Nothing else.
    - Expiration: your choice. "No expiration" is allowed for a personal account; a 1-year date is safer. GitHub also deletes tokens unused for a year.
-   - Token 1 is for the iPhone (step 5). Token 2 is for the workflow (secret `CONTENT_TOKEN`, step 6). Two tokens so you can revoke one without breaking the other.
+   - The same token is used twice: on the iPhone (step 5) and as the workflow secret `CONTENT_TOKEN` (step 6). Keep it in your password manager. If you revoke it, create a new one and update both places.
 3. **VAPID keys.** On your PC (PowerShell, Node.js installed): `npx web-push generate-vapid-keys`. The private key goes **only** into GitHub secrets, never into the code.
 4. **`config.js`.** Fill in your GitHub username, the content repo name (`contentRepo`) and the **public** VAPID key. Never a token. Commit and push.
 5. **GitHub Pages.** Settings → Pages → Source: `Deploy from a branch` → `main`, `/ (root)`. Address: `https://YOUR-USERNAME.github.io/recette-bonheur/`
@@ -64,7 +64,7 @@ To publish new content: edit in `bank/`, run the tests, then commit and push **f
    1. Open the address in **Safari**
    2. Share → **Add to Home Screen**
    3. Open the app **from the icon** (required for notifications on iOS). The home-screen app has its own storage, separate from Safari: paste the token here, not in Safari.
-   4. "Connect your stories": paste **token 1** → Save. A story appears.
+   4. "Connect your stories": paste **the token** → Save. A story appears.
    5. Bottom of the page: "Notification settings" → **Turn on daily notifications** → Allow
    6. Copy the JSON text shown (send it to yourself by mail or Notes)
 7. **GitHub secrets** (in the public repo). Settings → Secrets and variables → Actions → New repository secret:
@@ -75,7 +75,7 @@ To publish new content: edit in `bank/`, run the tests, then commit and push **f
    | `VAPID_PRIVATE_KEY` | private key |
    | `VAPID_SUBJECT` | `mailto:your@email` |
    | `PUSH_SUBSCRIPTION` | the JSON from step 6 |
-   | `CONTENT_TOKEN` | **token 2** |
+   | `CONTENT_TOKEN` | **the same token** |
 
    If the private repo has another name or owner, add a repository **variable** (not secret) `CONTENT_REPO` = `owner/name`.
 8. **Better voice (free).** iPhone Settings → Accessibility → Spoken Content → Voices → English → download a voice marked **Premium** or **Enhanced**. The app picks it automatically.
@@ -95,8 +95,8 @@ Local checks (no send): `node --test scripts/test.mjs` and `node scripts/send.mj
 - **60-day inactivity:** on a public repo, GitHub disables scheduled workflows after 60 days without activity. The daily `state.json` commit should prevent it (not verified: check that the workflow is still enabled after 2 months).
 - **Expired subscription:** if you remove the app from the home screen or iOS drops the subscription, the Action fails (status 404/410) and `state.json` is not changed. Turn notifications on again in the app and replace `PUSH_SUBSCRIPTION`.
 - **Voice starts on tap only:** iOS does not let a page speak on its own. Tap **Listen**.
-- **Token on the phone:** anyone who opens the app on your unlocked phone could extract the token. It only reads the private content repo. If the phone is lost: GitHub → Fine-grained tokens → revoke token 1.
-- **Token expired or revoked:** the app shows "Token refused or expired". Create a new token and paste it. Stories already opened still show offline.
+- **Token on the phone:** anyone who opens the app on your unlocked phone could extract the token. It only reads the private content repo. If the phone is lost: GitHub → Fine-grained tokens → revoke the token, then create a new one and put it on the phone and in the `CONTENT_TOKEN` secret (daily notifications stop until the secret is updated).
+- **Token expired or revoked:** the app shows "Token refused or expired". Create a new token, paste it in the app and update the `CONTENT_TOKEN` secret. Stories already opened still show offline.
 - **First open needs the internet:** a story never opened before cannot load offline.
 - **"Another one" list:** read live from the private repo (the last list is kept for offline use).
 
