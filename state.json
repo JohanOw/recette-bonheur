@@ -1,5 +1,19 @@
 {
-  "lesson": { "cycle": 1, "done": [] },
-  "quote": { "cycle": 1, "done": [] },
-  "history": []
+  "lesson": {
+    "cycle": 1,
+    "done": [
+      "01-keys-in-your-pocket"
+    ]
+  },
+  "quote": {
+    "cycle": 1,
+    "done": []
+  },
+  "history": [
+    {
+      "date": "2026-12-14",
+      "mode": "lesson",
+      "item": "01-keys-in-your-pocket"
+    }
+  ]
 }
