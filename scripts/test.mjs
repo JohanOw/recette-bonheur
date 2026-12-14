@@ -59,18 +59,23 @@ test("public repo: bank/ is git-ignored, state.json holds no sentence text", () 
 
 // --- Content checks on the real bank (run before pushing new content) ---
 const BANK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bank");
-const MAX_CHARS = 500; // story + recipe, title not counted
+const MAX_WORDS = 500; // English story + recipe, title and French part not counted
+const FR = /^## En français\s*$/m;
 
-test("bank stories: title, recipe line, at most 500 characters", () => {
+test("bank stories: title, recipe line, at most 500 words, French part", () => {
   const dir = path.join(BANK, "stories");
   const files = fs.readdirSync(dir).filter(f => f.endsWith(".md"));
   assert.ok(files.length > 0, "no story in bank/stories");
   for (const f of files) {
-    const md = fs.readFileSync(path.join(dir, f), "utf8");
+    const md = fs.readFileSync(path.join(dir, f), "utf8").replace(/\r/g, "");
     assert.match(md, /^# .+/m, f + ": missing '# Title'");
-    assert.match(md, /\*\*Today's recipe:\*\*/, f + ": missing recipe line");
-    const chars = md.replace(/\r/g, "").replace(/^# .+$/m, "").trim().length;
-    assert.ok(chars <= MAX_CHARS, `${f}: ${chars} characters (max ${MAX_CHARS})`);
+    assert.match(md, FR, f + ": missing '## En français'");
+    const [en, fr] = md.split(FR);
+    assert.match(en, /\*\*Today's recipe:\*\*/, f + ": missing recipe line");
+    assert.match(fr, /^### .+/m, f + ": missing French title");
+    assert.match(fr, /\*\*La recette du jour :\*\*/, f + ": missing French recipe line");
+    const words = en.replace(/^# .+$/m, "").split(/\s+/).filter(Boolean).length;
+    assert.ok(words <= MAX_WORDS, `${f}: ${words} words (max ${MAX_WORDS})`);
   }
 });
 
