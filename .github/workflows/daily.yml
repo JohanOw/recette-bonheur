@@ -2,9 +2,13 @@ name: Daily happiness
 
 on:
   schedule:
-    # Times are UTC. Paris = UTC+1 in winter, UTC+2 in summer.
-    - cron: "43 6 * * *"    # lesson: 07:43 Paris (winter), 08:43 (summer)
-    - cron: "7 14 * * *"    # quote:  15:07 Paris (winter), 16:07 (summer)
+    # Times are UTC. Each slot has a winter and a summer line; the "slot" step
+    # keeps only the one that matches Paris time today. Planned for 07:50 and
+    # 19:50 Paris, as GitHub often starts scheduled runs 5 to 15 min late.
+    - cron: "50 6 * * *"    # morning sentence, winter (Paris UTC+1)
+    - cron: "50 5 * * *"    # morning sentence, summer (Paris UTC+2)
+    - cron: "50 18 * * *"   # evening story, winter
+    - cron: "50 17 * * *"   # evening story, summer
   workflow_dispatch:         # "Run workflow" button
     inputs:
       mode:
@@ -28,23 +32,50 @@ jobs:
   send:
     runs-on: ubuntu-latest
     steps:
+      # Decides mode, and skips the scheduled line that does not match Paris time today.
+      - name: Slot
+        id: slot
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then
+            echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          case "$SCHEDULE" in
+            "50 6 * * *")  MODE=quote;  WANT=+0100 ;;
+            "50 5 * * *")  MODE=quote;  WANT=+0200 ;;
+            "50 18 * * *") MODE=lesson; WANT=+0100 ;;
+            "50 17 * * *") MODE=lesson; WANT=+0200 ;;
+            *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
+          esac
+          NOW=$(TZ=Europe/Paris date +%z)
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          if [ "$NOW" = "$WANT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; else echo "Paris is $NOW, this line is for $WANT: skipped."; echo "go=false" >> "$GITHUB_OUTPUT"; fi
+
       - uses: actions/checkout@v4
+        if: steps.slot.outputs.go == 'true'
       # Stories and sentences live in a PRIVATE repo, checked out into bank/ with a read-only token.
       # vars.CONTENT_REPO (optional) overrides the default name "<owner>/recette-bonheur-content".
       - uses: actions/checkout@v4
+        if: steps.slot.outputs.go == 'true'
         with:
           repository: ${{ vars.CONTENT_REPO || format('{0}/recette-bonheur-content', github.repository_owner) }}
           token: ${{ secrets.CONTENT_TOKEN }}
           path: bank
           persist-credentials: false
       - uses: actions/setup-node@v4
+        if: steps.slot.outputs.go == 'true'
         with:
           node-version: 22
       - run: npm install --no-save web-push@3
+        if: steps.slot.outputs.go == 'true'
 
       - name: Send notification
+        if: steps.slot.outputs.go == 'true'
         env:
-          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '7 14 * * *' && 'quote' || 'lesson') }}
+          MODE: ${{ steps.slot.outputs.mode }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
@@ -59,6 +90,7 @@ jobs:
 
       # Runs only if the send step succeeded. In dry run, send.mjs writes nothing, so there is nothing to commit.
       - name: Commit state
+        if: steps.slot.outputs.go == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

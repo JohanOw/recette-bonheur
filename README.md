@@ -2,8 +2,8 @@
 
 Personal iPhone PWA. Two notifications a day:
 
-- **Morning (07:43 Paris, winter):** an invitation like "Time for your happiness lesson 🌱". Tap it: the app opens on today's story, tap **Listen** and the phone reads it aloud.
-- **Afternoon (15:07 Paris, winter):** one quick sentence like "Don't worry, be happy." Nothing more to do.
+- **Morning (around 08:00 Paris, all year):** one short sentence for a good day, like "Don't worry, be happy." Nothing more to do.
+- **Evening (around 20:00 Paris, all year):** an invitation like "Time for your happiness lesson 🌱". Tap it: the app opens on today's story.
 
 Hosting: GitHub Pages (free). Sending: GitHub Actions (cron) + Web Push. Voice: the iPhone's own English voice (free, offline).
 
