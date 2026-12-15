@@ -2,13 +2,12 @@ name: Daily happiness
 
 on:
   schedule:
-    # Times are UTC. Each slot has a winter and a summer line; the "slot" step
-    # keeps only the one that matches Paris time today. Planned for 07:50 and
-    # 19:50 Paris, as GitHub often starts scheduled runs 5 to 15 min late.
-    - cron: "50 6 * * *"    # morning sentence, winter (Paris UTC+1)
-    - cron: "50 5 * * *"    # morning sentence, summer (Paris UTC+2)
-    - cron: "50 18 * * *"   # evening story, winter
-    - cron: "50 17 * * *"   # evening story, summer
+    # Times are UTC. GitHub often starts scheduled runs late and sometimes drops them,
+    # so each slot has several tries (:50, then :10, :30, :50 of the next hour), for both
+    # winter (Paris UTC+1) and summer (UTC+2). The "slot" step keeps only tries inside the
+    # Paris window, and send.mjs --once sends at most one sentence and one story a day.
+    - cron: "50 5,6,7,17,18,19 * * *"
+    - cron: "10,30 6,7,18,19 * * *"
   workflow_dispatch:         # "Run workflow" button
     inputs:
       mode:
@@ -32,27 +31,22 @@ jobs:
   send:
     runs-on: ubuntu-latest
     steps:
-      # Decides mode, and skips the scheduled line that does not match Paris time today.
+      # Decides the mode from Paris time, and skips tries outside the morning and evening windows.
       - name: Slot
         id: slot
         env:
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           INPUT_MODE: ${{ inputs.mode }}
         run: |
           if [ "$EVENT" != "schedule" ]; then
             echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          case "$SCHEDULE" in
-            "50 6 * * *")  MODE=quote;  WANT=+0100 ;;
-            "50 5 * * *")  MODE=quote;  WANT=+0200 ;;
-            "50 18 * * *") MODE=lesson; WANT=+0100 ;;
-            "50 17 * * *") MODE=lesson; WANT=+0200 ;;
-            *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
-          esac
-          NOW=$(TZ=Europe/Paris date +%z)
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          if [ "$NOW" = "$WANT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; else echo "Paris is $NOW, this line is for $WANT: skipped."; echo "go=false" >> "$GITHUB_OUTPUT"; fi
+          # Paris time as minutes since midnight. Morning window 07:40-09:59, evening 19:40-21:59.
+          HM=$(TZ=Europe/Paris date +%H%M); M=$((10#${HM:0:2} * 60 + 10#${HM:2:2}))
+          if   [ $M -ge 460 ] && [ $M -lt 600 ];  then MODE=quote
+          elif [ $M -ge 1180 ] && [ $M -lt 1320 ]; then MODE=lesson
+          else echo "Paris time $HM is outside both windows: skipped."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"; echo "once=--once" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.slot.outputs.go == 'true'
@@ -76,6 +70,7 @@ jobs:
         if: steps.slot.outputs.go == 'true'
         env:
           MODE: ${{ steps.slot.outputs.mode }}
+          ONCE: ${{ steps.slot.outputs.once }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
@@ -85,7 +80,7 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then
             node scripts/send.mjs --mode "$MODE" --dry-run
           else
-            node scripts/send.mjs --mode "$MODE"
+            node scripts/send.mjs --mode "$MODE" $ONCE
           fi
 
       # Runs only if the send step succeeded. In dry run, send.mjs writes nothing, so there is nothing to commit.

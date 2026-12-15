@@ -62,3 +62,8 @@ export function addHistory(state, entry) {
   const history = [...(state.history || []), entry].slice(-400);
   return { ...state, history };
 }
+
+// True if this mode was already sent on this Paris date (used by scheduled retries).
+export function alreadySent(state, date, mode) {
+  return (state.history || []).some(h => h.date === date && h.mode === mode);
+}

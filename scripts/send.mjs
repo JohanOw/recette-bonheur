@@ -2,13 +2,14 @@
 // Usage: node scripts/send.mjs --mode lesson            (real send, secrets required)
 //        node scripts/send.mjs --mode quote
 //        node scripts/send.mjs --mode lesson --dry-run  (shows the choice, sends and writes nothing)
+//        add --once to skip when this mode was already sent today (scheduled retries)
 // Content bank: bank/stories/*.md (lessons) and bank/sentences/*.md (quick sentences).
 // bank/ is the PRIVATE content repo (checked out by the workflow). This repo is public, so:
 // never print a sentence or story text, and keep only story names and sentence fingerprints in state.json.
 // state.json is written ONLY after a successful push.
 import fs from "node:fs";
 import path from "node:path";
-import { pickNext, parseQuotes, quoteId, lessonPayload, quotePayload, addHistory } from "./lib.mjs";
+import { pickNext, parseQuotes, quoteId, lessonPayload, quotePayload, addHistory, alreadySent } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -20,6 +21,11 @@ if (!args.includes("--mode") || !["lesson", "quote"].includes(mode)) {
 const root = process.cwd();
 const statePath = path.join(root, "state.json");
 const state = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, "utf8")) : {};
+const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); // YYYY-MM-DD
+if (args.includes("--once") && alreadySent(state, today, mode)) {
+  console.log(`Already sent a ${mode} today (${today}): nothing to do.`);
+  process.exit(0);
+}
 
 // Stories: one .md per story, alphabetical order
 const storiesDir = path.join(root, "bank", "stories");
@@ -45,7 +51,6 @@ if (mode === "lesson") {
   newState = { ...state, quote: picked.bucket };
 }
 
-const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); // YYYY-MM-DD
 newState = addHistory(newState, { date: today, mode, item: picked.item });
 
 // Public logs: show the choice (story name or sentence fingerprint) and the generic title only.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pickNext, parseQuotes, lessonPayload, LESSON_INVITES, quoteId } from "./lib.mjs";
+import { pickNext, parseQuotes, lessonPayload, LESSON_INVITES, quoteId, alreadySent } from "./lib.mjs";
 
 function run(items, days, bucket) {
   const out = [];
@@ -86,4 +86,12 @@ test("bank sentences: short and no duplicates", () => {
   assert.ok(all.length > 0, "no sentence in bank/sentences");
   for (const s of all) assert.ok(s.length <= 100, "too long: " + s);
   assert.equal(new Set(all).size, all.length, "duplicate sentence");
+});
+
+test("alreadySent: one sentence and one story a day", () => {
+  const s = { history: [{ date: "2026-12-15", mode: "quote", item: "qabc" }] };
+  assert.equal(alreadySent(s, "2026-12-15", "quote"), true);
+  assert.equal(alreadySent(s, "2026-12-15", "lesson"), false);
+  assert.equal(alreadySent(s, "2026-12-16", "quote"), false);
+  assert.equal(alreadySent({}, "2026-12-15", "quote"), false);
 });
