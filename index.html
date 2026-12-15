@@ -36,6 +36,17 @@
   #finale { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .6s ease;
             text-shadow: 0 1px 3px rgba(4,5,13,1), 0 0 16px rgba(4,5,13,.9); }
   #finale.show { opacity: 1; }
+  #ideas { position: fixed; inset: 0; z-index: 6; overflow-y: auto; -webkit-overflow-scrolling: touch;
+           background: rgba(4,7,18,.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+           padding: calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 40px); }
+  #ideas .in { max-width: 640px; margin: 0 auto; }
+  #ideas h2 { font-family: Fraunces, serif; font-weight: 400; color: var(--title); font-size: clamp(30px, 6vw, 44px); margin: 28px 0 8px; }
+  #ideas h3 { font: 500 12px/1.4 Inter, system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin: 34px 0 10px; }
+  #ideas p { font-family: Fraunces, serif; font-size: 18px; line-height: 1.55; color: var(--ink); margin: 0 0 14px; }
+  #ideas p b { color: var(--title); font-weight: 600; }
+  #ideasClose { position: sticky; top: 0; float: right; width: auto; min-height: 0; padding: 8px 14px; border-radius: 6px; font-size: 13px;
+           border: 1px solid rgba(236,228,211,.28); background: rgba(6,10,24,.8); color: var(--title); }
+  .credits { font-size: 11px; } .credits a { color: inherit; }
   #finale.show #after, #finale.show #finRecipe { pointer-events: auto; }
   #finRecipe { position: absolute; left: clamp(22px, 5vw, 72px); right: 22px; bottom: calc(env(safe-area-inset-bottom) + clamp(28px, 7vh, 72px));
                max-width: 620px; }
@@ -63,6 +74,7 @@
   #intro .stage > :not(canvas):not(.hint) { position: relative; z-index: 1; }
   #intro .hint { z-index: 1; }
   #hands { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  #intro .stage { will-change: transform, opacity, filter; }
   @media (min-width: 900px) { #intro .stage { padding-top: 10vh; } }
   #intro h1 .w:first-child .c:first-child { font-style: italic; }
   #intro .hint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 28px); left: 0; right: 0;
@@ -79,14 +91,16 @@
   h1 { margin: 18px 0 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 32px; line-height: 1.1; color: var(--title); }
 
   /* The story: one sentence per line, a big gap after each, a bigger gap between paragraphs. */
-  .story { display: flex; flex-direction: column; gap: 220px; margin-top: 30vh; }
-  .para { display: flex; flex-direction: column; gap: 120px; }
+  /* Each sentence gets its own slot of the same height, text centred in it: one sentence on screen at a time, even spacing. */
+  .story { display: flex; flex-direction: column; gap: 14svh; }
+  .para { display: flex; flex-direction: column; }
+  .slot { min-height: 72vh; min-height: 72svh; display: flex; align-items: center; }
   .line { margin: 0; font-size: 19px; line-height: 1.6; --c1: #f1ece2; --c2: #a9cbe6; transition: opacity .2s linear; }
   .line.lead { font-family: Fraunces, Georgia, serif; font-size: 26px; line-height: 1.3; --c1: #f3c77a; --c2: #f8e2b4; }
   @media (min-width: 700px) {
     main { max-width: 600px; }
-    .story { gap: 55vh; }
-    .para { gap: 38vh; }
+    .story { gap: 20vh; }
+    .slot { min-height: 85vh; }
     .line { font-size: 23px; }
     .line.lead { font-size: 34px; }
   }
@@ -97,8 +111,8 @@
   #frToggle { margin-top: 110px; }
   #fr { margin-top: 40px; border-top: 1px dashed #4a4c78; padding-top: 24px; font-style: italic; color: #d4cfee; }
   #fr .frTitle { font-family: Fraunces, serif; font-style: normal; font-weight: 600; font-size: 20px; color: var(--title); }
-  #fr .story { margin-top: 56px; gap: 160px; }
-  #fr .para { gap: 90px; }
+  #fr .story { margin-top: 56px; gap: 8svh; }
+  #fr .slot { min-height: 46vh; min-height: 46svh; }
   #fr .line { font-size: 17px; line-height: 1.7; }
 
   /* Word reveal: each word comes out of a blur, flashes with light, then settles. It plays again
@@ -116,7 +130,8 @@
 
   #end { height: 380vh; }
   #after { position: absolute; top: calc(env(safe-area-inset-top) + 16px); right: clamp(16px, 4vw, 56px);
-           display: flex; gap: 10px; align-items: flex-start; flex-direction: row; margin: 0; }
+           display: flex; gap: 10px; align-items: flex-start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end;
+           max-width: calc(100vw - 32px); margin: 0; }
   #after .outline, #after summary { width: auto; min-height: 0; padding: 10px 14px; border-radius: 6px; font-size: 13px;
            border: 1px solid rgba(236,228,211,.28); background: rgba(6,10,24,.7); color: var(--title); list-style: none; }
   #after summary::-webkit-details-marker { display: none; }
@@ -174,16 +189,20 @@
 
 </main>
 
+<div id="ideas" hidden role="dialog" aria-label="Main ideas"><div class="in"><button id="ideasClose">Close</button><div id="ideasBody"></div></div></div>
+
 <div id="finale">
   <div id="finRecipe"></div>
   <div id="after">
     <button id="random" class="outline">Another story</button>
+    <button id="ideasBtn" class="outline">Main ideas</button>
     <details id="setup">
       <summary class="muted">Notification settings</summary>
       <p class="muted" id="setupMsg"></p>
       <button id="subscribe" class="solid">Turn on daily notifications</button>
       <p class="muted">After turning it on, copy the text below into the GitHub secret <b>PUSH_SUBSCRIPTION</b>.</p>
       <textarea id="subOut" readonly></textarea>
+      <p class="muted credits">Hands and galaxy based on <a href="https://sketchfab.com/3d-models/the-creation-of-adam-4d1727c7b83e4e6284bbadb63dbb537e">"The Creation of Adam"</a> and <a href="https://sketchfab.com/3d-models/need-some-space-d6521362b37b48e3a82bce4911409303">"Need some space?"</a> by <a href="https://sketchfab.com/norgeotloic">Loïc Norgeot</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
       <p class="muted">Token expired or changed? <button id="tokenForget" class="ghost">Forget the saved token</button></p>
     </details>
   </div>
@@ -228,7 +247,7 @@ function wordsHtml(s) {
 function storyHtml(paras, leadFirst) {
   return '<div class="story">' + paras.map((p, i) =>
     '<div class="para">' + sentences(p).map((s, j) =>
-      `<p class="line${leadFirst && i === 0 && j === 0 ? " lead" : ""}">${wordsHtml(s)}</p>`).join("") + "</div>"
+      `<div class="slot"><p class="line${leadFirst && i === 0 && j === 0 ? " lead" : ""}">${wordsHtml(s)}</p></div>`).join("") + "</div>"
   ).join("") + "</div>";
 }
 const leaf = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f3c77a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 3 3 6 0 9-3-3-3-6 0-9z"/><path d="M12 12v9"/><path d="M12 16c-3 0-5-1.5-6-4 3 0 5 1 6 4z"/></svg>';
@@ -321,7 +340,7 @@ function showError(e) {
   Loader.hide(); Sky.update();
 }
 function askToken(msg) {
-  $("tokenBox").hidden = false; $("story").hidden = true; $("random").hidden = true; $("intro").hidden = true;
+  $("tokenBox").hidden = false; $("story").hidden = true; $("random").hidden = $("ideasBtn").hidden = true; $("intro").hidden = true;
   Loader.hide();
   $("tokenMsg").textContent = getToken() ? msg : "";
 }
@@ -330,11 +349,33 @@ $("tokenSave").onclick = () => {
   if (!t) return;
   localStorage.setItem(TOKEN_KEY, t);
   $("tokenIn").value = "";
-  $("tokenBox").hidden = true; $("story").hidden = false; $("random").hidden = false;
+  $("tokenBox").hidden = true; $("story").hidden = false; $("random").hidden = $("ideasBtn").hidden = false;
   start();
 };
 $("tokenForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); askToken(""); };
 $("random").onclick = () => loadRandom().catch(showError);
+// Main ideas of the book, all in one place: bank/ideas.md in the private repo (cached for offline).
+async function openIdeas() {
+  let md;
+  try { md = cached("ideas", await gh("ideas.md", true)); }
+  catch (e) { md = cached("ideas"); if (!md || e instanceof NeedToken) throw e; }
+  let html = "";
+  for (const l of md.split("\n").map(x => x.trim()).filter(Boolean)) {
+    if (l.startsWith("## ")) html += `<h3>${inline(l.slice(3))}</h3>`;
+    else if (l.startsWith("# ")) html += `<h2>${inline(l.slice(2))}</h2>`;
+    else html += `<p>${inline(l.replace(/^[-*]\s+/, ""))}</p>`;
+  }
+  $("ideasBody").innerHTML = html;
+  $("ideas").hidden = false; $("ideas").scrollTop = 0;
+  document.documentElement.style.overflow = "hidden";
+}
+function closeIdeas() { $("ideas").hidden = true; document.documentElement.style.overflow = ""; }
+$("ideasBtn").onclick = () => openIdeas().catch((e) => {
+  if (e instanceof NeedToken) { closeIdeas(); askToken(e.message); return; }
+  $("ideasBody").innerHTML = `<p>${esc(String(e.message || e))}</p>`; $("ideas").hidden = false;
+});
+$("ideasClose").onclick = closeIdeas;
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ideas").hidden) closeIdeas(); });
 
 // --- Loader: a short breath before the title appears (at least 1.4 s, and fonts ready) ---
 const Loader = (() => {
@@ -455,31 +496,34 @@ const Sky = (() => {
     const cols = ["206,209,216", "226,227,230", "240,236,228", "216,210,216"], NB = 8;
     stars3 = Array.from({ length: cols.length * NB }, (_, i) => ({ c: cols[Math.floor(i / NB)], al: (i % NB + 0.5) / NB, xs: [] }));
     const G = () => Math.sqrt(-2 * Math.log(Math.max(1e-5, rnd()))) * Math.cos(rnd() * 6.283);
-    const RG = 5.6, ARMS = 2, TIGHT = 0.43, NORM = 7.4, HS = 1.9;
-    // a few off-centre clumps make the cloud lopsided, like a scan
-    const clumps = Array.from({ length: 9 }, () => { const m = 0.8 + rnd() * 2.6, t = rnd() * 6.283; return { x: Math.cos(t) * m, y: Math.sin(t) * m, s: 0.25 + rnd() * 0.4 }; });
+    // Like the reference photo: a small, very bright core with a short swirl round it, then a wide,
+    // soft, noisy disc that thins out slowly. No clear arms or rings, so it never reads as a round target.
+    const RG = 6.4, NORM = 7.4, HS = 2.3;
+    const knots = Array.from({ length: 6 }, () => { const m = 0.5 + rnd() * 1.6, t = rnd() * 6.283; return { x: Math.cos(t) * m, y: Math.sin(t) * m, s: 0.12 + rnd() * 0.2 }; });
     for (let i = 0; i < n; i++) {
       const s0 = rnd();
       let x, y, M, z, b, ci;
-      if (s0 < 0.14) {                                     // bulge: a dense, slightly elongated Gaussian blob
-        x = G() * 0.5; y = G() * 0.34; M = Math.hypot(x, y);
-        z = 0.35 + 0.45 * Math.exp(-M * 1.6); b = 0.6 + rnd() * 0.45; ci = M < 0.45 ? 2 : 1;
-      } else if (s0 < 0.9) {                              // disc: smooth exponential falloff, faint spiral hint
+      if (s0 < 0.07) {                                     // core: small and tight
+        x = G() * 0.22; y = G() * 0.18; M = Math.hypot(x, y);
+        z = 0.5 + 0.5 * Math.exp(-M * 3); b = 0.7 + rnd() * 0.4; ci = 2;
+      } else if (s0 < 0.22) {                              // inner swirl: 2 loose arms close to the core
+        const r = 0.35 + Math.pow(rnd(), 0.8) * 2.2, arm = rnd() < 0.5 ? 0 : 3.1416;
+        const C = arm + Math.log(r / 0.35) / 0.55 + G() * 0.35;
+        x = Math.cos(C) * r + G() * 0.18; y = Math.sin(C) * r + G() * 0.18; M = Math.hypot(x, y);
+        if (rnd() < 0.15) { const k = knots[Math.floor(rnd() * knots.length)]; x = k.x + G() * k.s; y = k.y + G() * k.s; M = Math.hypot(x, y); }
+        z = 0.3 + 0.4 * Math.exp(-M * 0.8); b = 0.6 + rnd() * 0.5; ci = M < 0.9 ? 1 : 0;
+      } else if (s0 < 0.9) {                               // disc: fluffy exponential falloff, no structure
         M = -HS * Math.log(1 - rnd() * (1 - Math.exp(-RG / HS)));
-        let C = rnd() * 6.283;
-        if (rnd() < 0.3) C = Math.log(Math.max(M, 0.3) / 0.48) / TIGHT + Math.floor(rnd() * ARMS) * 6.283 / ARMS + G() * 0.8;
-        x = Math.cos(C) * M; y = Math.sin(C) * M;
-        if (rnd() < 0.12) { const c = clumps[Math.floor(rnd() * clumps.length)]; x = c.x + G() * c.s; y = c.y + G() * c.s; M = Math.hypot(x, y); }
-        z = (0.3 + rnd() * 0.4) * (0.6 + 0.4 * Math.exp(-M * 0.3));
-        b = 0.6 + rnd() * 0.55;
-        ci = rnd() < Math.exp(-M * 0.8) * 0.5 ? 2 : (rnd() < 0.05 ? 3 : 0);
-      } else {                                            // halo: faint, sparse, wider than the disc
-        const t = rnd() * 6.283; M = 1.5 + Math.sqrt(rnd()) * 4.5;
+        const C = rnd() * 6.283; x = Math.cos(C) * M; y = Math.sin(C) * M * (0.9 + rnd() * 0.2);
+        z = (0.35 + rnd() * 0.45) * (0.6 + 0.4 * Math.exp(-M * 0.3)); b = 0.55 + rnd() * 0.5;
+        ci = rnd() < 0.04 ? 3 : 0;
+      } else {                                             // halo: very faint, past the disc
+        const t = rnd() * 6.283; M = 2 + Math.sqrt(rnd()) * 4.5;
         x = Math.cos(t) * M; y = Math.sin(t) * M;
-        z = 0.4 * (1 - M / 7); b = 0.5 + rnd() * 0.4; ci = 0;
+        z = 0.25 * (1 - M / 7); b = 0.45 + rnd() * 0.35; ci = 0;
       }
-      const k = Math.max(0, Math.min(NB - 1, Math.round(Math.sqrt(Math.min(1, z)) * NB - 0.5)));
-      stars3[ci * NB + k].xs.push(Math.hypot(x, y) / NORM, Math.atan2(y, x), b);
+      const k = Math.max(0, Math.min(NB - 1, Math.round(Math.sqrt(Math.min(1, Math.max(0, z))) * NB - 0.5)));
+      stars3[ci * NB + k].xs.push(Math.hypot(x, y) / NORM, Math.atan2(y, x), b, 0);
     }
   }
 
@@ -550,7 +594,7 @@ const Sky = (() => {
     if (!reduce) idle += dt * (loading ? 3 : 0.3);
     sT += (tgtT - sT) * Math.min(1, dt * 7);
     if (warpA > 0.001 || figA > 0.001) drawWarp(); else wctx.clearRect(0, 0, W, H);
-    if (galA > 0.001) drawGalaxy(dt); else gctx.clearRect(0, 0, W, H);
+    if (galA > 0.001) drawGalaxy(dt); else { gctx.clearRect(0, 0, W, H); if (window.__gal) window.__gal.a = 0; }
     if (warpA > 0.001 || figA > 0.001 || galA > 0.001) if (!reduce || Math.abs(tgtT - sT) > 0.01) loop();
   }
   // Perspective like a 48° camera 16 units in front of the tube's mouth.
@@ -601,25 +645,28 @@ const Sky = (() => {
   }
   function drawGalaxy(dt) {
     if (!reduce) spin += dt;
-    const cx = gcx, cy = gcy, R = gR * 1.3, tilt = 0.52, rot = 0.2, cr = Math.cos(rot), sr = Math.sin(rot);
+    const cx = gcx, cy = gcy, R = gR * (W < H ? 1.2 : 1.3), tilt = 0.66, rot = W < H ? 0.45 : 0.22, cr = Math.cos(rot), sr = Math.sin(rot);
     gctx.clearRect(0, 0, W, H);
     gctx.globalCompositeOperation = "lighter";
+    // galaxy.js draws the real star cloud in WebGL from this state; the 2D stars are only a fallback.
+    window.__gal = { a: galA, cx, cy, R, tilt, rot, spin };
     const ps = Math.max(0.6, Math.min(1.1, R / 260));
-    for (const B of stars3) {
+    for (const B of window.__galGL ? [] : stars3) {
       if (!B.xs.length) continue;
       gctx.fillStyle = `rgba(${B.c},${(B.al * 0.8).toFixed(3)})`;
       const xs = B.xs;
-      for (let i = 0; i < xs.length; i += 3) {
+      for (let i = 0; i < xs.length; i += 4) {
         const r = xs[i], k = 7.4 * r, a = xs[i + 1] + spin * (0.03 + 0.05 / (1 + k * k)), sz = xs[i + 2] * ps;
+        // lens: seen at a low angle, and the disc gets flatter toward its rim, so the ends come to a point
         const u = Math.cos(a) * r * R, v = Math.sin(a) * r * R * tilt;
         gctx.fillRect(cx + u * cr - v * sr, cy + u * sr + v * cr, sz, sz);
       }
     }
     // Glow of the core (the bloom of a photo).
-    const cR = R * 0.15, core = gctx.createRadialGradient(cx, cy, 0, cx, cy, cR);
-    core.addColorStop(0, "rgba(250,246,238,0.45)"); core.addColorStop(0.25, "rgba(238,236,230,0.2)");
+    const cR = R * 0.1, core = gctx.createRadialGradient(cx, cy, 0, cx, cy, cR);
+    core.addColorStop(0, "rgba(250,248,244,0.95)"); core.addColorStop(0.25, "rgba(240,240,238,0.4)");
     core.addColorStop(0.6, "rgba(220,222,228,0.07)"); core.addColorStop(1, "rgba(210,212,220,0)");
-    gctx.fillStyle = core; gctx.beginPath(); gctx.ellipse(cx, cy, cR, cR * 0.7, rot, 0, 6.283); gctx.fill();
+    gctx.fillStyle = core; gctx.beginPath(); gctx.ellipse(cx, cy, cR, cR * 0.6, rot, 0, 6.283); gctx.fill();
     gctx.globalCompositeOperation = "source-over";
   }
   const update = () => { if (!raf) raf = requestAnimationFrame(draw); };
@@ -669,6 +716,8 @@ function start() {
 start();
 setup().catch(e => $("setupMsg").textContent = "Error: " + e.message);
 </script>
-<script src="hands.js"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+<script type="module" src="hands.js"></script>
+<script type="module" src="galaxy.js"></script>
 </body>
 </html>
