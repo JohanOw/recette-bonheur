@@ -109,11 +109,12 @@
   .outline { width: 100%; min-height: 48px; border: 1px solid var(--gold); border-radius: 14px;
              background: rgba(4,5,13,0.55); color: var(--gold); }
   #frToggle { margin-top: 110px; }
-  #fr { margin-top: 40px; border-top: 1px dashed #4a4c78; padding-top: 24px; font-style: italic; color: #d4cfee; }
-  #fr .frTitle { font-family: Fraunces, serif; font-style: normal; font-weight: 600; font-size: 20px; color: var(--title); }
-  #fr .story { margin-top: 56px; gap: 8svh; }
-  #fr .slot { min-height: 46vh; min-height: 46svh; }
-  #fr .line { font-size: 17px; line-height: 1.7; }
+  #fr { margin-top: 40px; border-top: 1px dashed #4a4c78; padding-top: 24px; }
+  /* French = same look as the English story; its title echoes the intro title */
+  .line.ftitle { font-family: Fraunces, Georgia, serif; font-weight: 400; font-size: 42px; line-height: 1.05;
+                 letter-spacing: -.02em; --c1: #f7eedd; --c2: #9fc4e4; }
+  .line.ftitle .w:first-child .c:first-child { font-style: italic; }
+  @media (min-width: 700px) { .line.ftitle { font-size: 56px; } }
 
   /* Word reveal: each word comes out of a blur, flashes with light, then settles. It plays again
      each time the sentence comes back on screen. Colour drifts from warm white to pale blue along the sentence. */
@@ -265,8 +266,8 @@ function renderStory(md, keepScroll) {
   let html = storyHtml(en.paras, true);
   if (fr) {
     html += '<button id="frToggle" class="outline">Lire en français</button>'
-          + `<div id="fr" hidden><div class="frTitle">${inline(fr.title)}</div>${storyHtml(fr.paras, false)}`
-          + (fr.recipe ? `<div class="para" style="margin-top:72px"><p class="line">${wordsHtml("**" + fr.recipe.label + " :** " + fr.recipe.text)}</p></div>` : "")
+          + `<div id="fr" hidden><div class="slot"><p class="line ftitle">${wordsHtml(fr.title)}</p></div>${storyHtml(fr.paras, true)}`
+          + (fr.recipe ? `<div class="slot"><p class="line">${wordsHtml("**" + fr.recipe.label + " :** " + fr.recipe.text)}</p></div>` : "")
           + "</div>";
   }
   html += '<div id="end" aria-hidden="true"></div>';
