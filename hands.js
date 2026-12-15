@@ -34,7 +34,7 @@ function start() {
     attribute vec3 aNormal; attribute float aSeed; attribute float aFade;
     uniform float uSize, uDpr, uTime, uMove;
     uniform vec3 uKey;
-    varying float vLight, vAlpha;
+    varying float vLight, vAlpha, vWarm;
     void main() {
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
       vec3 n = normalize(normalMatrix * aNormal);
@@ -43,26 +43,28 @@ function start() {
       vLight = 0.8 + 0.6 * key + 0.25 * rim;
       float tw = 0.8 + 0.2 * sin(aSeed * 91.0 + uTime * 1.3 * uMove);
       vAlpha = aFade * tw;
+      vWarm = pow(1.0 - smoothstep(0.5, 1.0, aFade), 0.6);   // 0 on fingers, 1 at the wrist and forearm
       gl_Position = projectionMatrix * mv;
       gl_PointSize = uSize * uDpr * (0.8 + 0.4 * fract(aSeed * 37.0));
     }`;
   const frag = `
-    uniform vec3 uTint, uCore; uniform float uOpacity, uGain;
+    uniform vec3 uTint, uCore, uWarm; uniform float uOpacity, uGain;
+    varying float vWarm;
     varying float vLight, vAlpha;
     void main() {
       vec2 q = gl_PointCoord - 0.5; float r = length(q);
       float a = 1.0 - smoothstep(0.08, 0.5, r); if (a < 0.001) discard;
-      vec3 col = mix(uTint, uCore, clamp(vLight - 0.55, 0.0, 1.0));
+      vec3 col = mix(mix(uTint, uCore, clamp(vLight - 0.55, 0.0, 1.0)), uWarm, vWarm);
       gl_FragColor = vec4(col * vLight, a * vAlpha * uOpacity * uGain);
     }`;
-  const mat = (tint, core, size, gain) => new THREE.ShaderMaterial({
+  const mat = (tint, core, size, gain, warm = tint) => new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, transparent: true, depthTest: false, depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
       uSize: { value: size }, uDpr: { value: 1 }, uTime: { value: 0 }, uMove: { value: reduce ? 0 : 1 },
       uKey: { value: new THREE.Vector3(-0.35, 0.75, 0.55).normalize() },
       uTint: { value: new THREE.Color(...tint) }, uCore: { value: new THREE.Color(...core) },
-      uOpacity: { value: 1 }, uGain: { value: gain },
+      uOpacity: { value: 1 }, uGain: { value: gain }, uWarm: { value: new THREE.Color(...warm) },
     },
   });
   const mats = [];
@@ -179,7 +181,8 @@ function start() {
       h.side = side; h.tip = tip; h.len = best - far;
       const tint = side < 0 ? [0.32, 0.6, 1.0] : [1.0, 0.62, 0.22];
       const core = side < 0 ? [0.86, 0.94, 1.0] : [1.0, 0.95, 0.8];
-      const sharp = mat(tint, core, 2.6 * T.size, T.sharp), halo = mat(tint, tint.map((c) => Math.min(1, c * 1.3)), 13 * T.size, T.halo * T.glow);
+      const warm = side < 0 ? tint : [1.0, 0.32, 0.05];   // the yellow hand turns orange towards the wrist
+      const sharp = mat(tint, core, 2.6 * T.size, T.sharp, warm), halo = mat(tint, tint.map((c) => Math.min(1, c * 1.3)), 13 * T.size, T.halo * T.glow, warm);
       mats.push(sharp, halo);
       h.obj = new THREE.Group();
       for (const p of [...h.parts, forearm(h.parts[0], rot, nrm, side, far, h.len)]) {
@@ -255,7 +258,7 @@ function start() {
   const layout = () => {
     const wide = W > H * 1.05;
     // s = screen length of one hand, (cx, cy) = the middle of the gap between the fingertips
-    const s = wide ? Math.min(W * 0.36, H * 0.75) : Math.min(W * 0.6, H * 0.34);
+    const s = wide ? Math.min(W * 0.36, H * 0.75) : Math.min(W * 0.42, H * 0.3);
     return { s, cx: W / 2, cy: H * (wide ? 0.62 : 0.6), roll: wide ? 0 : -0.22 };
   };
   function size() {
@@ -286,7 +289,7 @@ function start() {
     cam.left = -cx / k; cam.right = (W - cx) / k; cam.top = cy / k; cam.bottom = -(H - cy) / k;
     cam.position.set(mid.x, mid.y, 50); cam.rotation.set(0, 0, roll); cam.updateProjectionMatrix();
     // points per screen pixel differ between phone and desktop: keep the same brightness for the same look
-    const dens = clamp((s / 460) ** 2 * (150000 / total), 0.4, 1.5);
+    const dens = clamp((s / 460) ** 2 * (150000 / total), 0.4, 1.5) * (phone ? 0.6 : 1);
     for (const m of mats) { m.uniforms.uDpr.value = dpr; m.uniforms.uTime.value = t; m.uniforms.uOpacity.value = dens; }
     world.updateMatrixWorld(true);
     const a = A.obj.localToWorld(A.tip.clone()), b = B.obj.localToWorld(B.tip.clone());
