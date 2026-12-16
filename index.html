@@ -197,6 +197,7 @@
   <div id="after">
     <button id="random" class="outline">Another story</button>
     <button id="ideasBtn" class="outline">Main ideas</button>
+    <button id="connectBtn" class="outline" hidden>Connect my stories</button>
     <details id="setup">
       <summary class="muted">Notification settings</summary>
       <p class="muted" id="setupMsg"></p>
@@ -351,6 +352,7 @@ $("tokenSave").onclick = () => {
   localStorage.setItem(TOKEN_KEY, t);
   $("tokenIn").value = "";
   $("tokenBox").hidden = true; $("story").hidden = false; $("random").hidden = $("ideasBtn").hidden = false;
+  history.replaceState(null, "", location.pathname);   // leave ?demo, so the saved token is used
   start();
 };
 $("tokenForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); askToken(""); };
@@ -710,8 +712,21 @@ async function setup() {
   };
 }
 
+// --- Demo mode: a visitor with no token (portfolio, shared link) reads the public demo.md ---
+// Also forced with ?demo. The owner's phone has a token, so it never sees this.
+async function loadDemo() {
+  const r = await fetch("demo.md", { cache: "no-store" });
+  if (!r.ok) throw new Error("Demo story not found (" + r.status + ")");
+  renderStory(await r.text());
+  $("random").hidden = $("ideasBtn").hidden = true;
+  $("connectBtn").hidden = false;
+}
+$("connectBtn").onclick = () => { $("connectBtn").hidden = true; askToken(""); window.scrollTo(0, 0); };
+
 function start() {
-  const param = new URLSearchParams(location.search).get("s");
+  const q = new URLSearchParams(location.search), param = q.get("s");
+  if (q.has("demo") || (!LOCAL && !getToken())) { loadDemo().catch(showError); return; }
+  $("connectBtn").hidden = true;
   (param ? loadStory(param) : loadRandom()).catch(showError);
 }
 start();
