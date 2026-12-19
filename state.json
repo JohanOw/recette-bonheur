@@ -2,7 +2,8 @@
   "lesson": {
     "cycle": 1,
     "done": [
-      "01-keys-in-your-pocket"
+      "01-keys-in-your-pocket",
+      "02-the-wrecked-car"
     ]
   },
   "quote": {
@@ -21,6 +22,11 @@
       "date": "2026-12-16",
       "mode": "quote",
       "item": "q77850fc723"
+    },
+    {
+      "date": "2026-12-19",
+      "mode": "lesson",
+      "item": "02-the-wrecked-car"
     }
   ]
 }
